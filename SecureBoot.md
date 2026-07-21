@@ -1,5 +1,10 @@
 # Secure Boot
 
+> Tài liệu này trình bày nguyên lý Secure Boot theo hướng tổng quát, đặc biệt là
+> mô hình UEFI. Với OpenBMC/U-Boot FIT, xem thêm
+> [Kiến trúc bảo mật OpenBMC](openBmc/03_OPENBMC_SECURITY_ARCHITECTURE.vi.md)
+> và [demo Verified Boot trên QEMU](openBmc/SECURE_BOOT_QEMU_DEMO.vi.md).
+
 ## 1. Tổng quan
 
 **Secure Boot** là một cơ chế bảo mật thuộc chuẩn UEFI, giúp bảo đảm máy tính chỉ khởi động bằng phần mềm đã được nhà sản xuất hoặc quản trị viên tin cậy.
