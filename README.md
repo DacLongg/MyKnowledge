@@ -1,4 +1,4 @@
-# Kho kiến thức hệ thống và OpenBMC
+# Tổng hợp kiến thức
 
 Kho tài liệu này được tổ chức theo hai tầng: kiến thức bảo mật khởi động tổng
 quát và hướng dẫn kỹ thuật dành cho Yocto/OpenBMC.
