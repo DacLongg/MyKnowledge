@@ -1,5 +1,16 @@
 # 08. AUTOSAR ICC1, ICC2 và ICC3
 
+> Đây là bài về ranh giới integration/vendor của BSW, không phải data-flow layer, safety level hay “đời” ECU.
+
+[← Bài 07](07-autosar-classic.md) · [Tổng quan Phần 3](README.md) · [Bài 09 →](09-autosar-adaptive-mixed.md)
+
+## Bạn sẽ hiểu gì?
+
+- “Conformance ở biên nào?” là câu hỏi trung tâm của ICC.
+- ICC1 coi BSW như black box lớn; ICC2 gom các module liên quan thành cluster; ICC3 tách ở mức module.
+- Granularity ảnh hưởng replaceability, configuration, test, debug và vendor dependency.
+- ICC cao hơn không đồng nghĩa performance/safety/quality cao hơn.
+
 ## 1. Khái niệm chính
 
 **ICC** là **Implementation Conformance Class** của Basic Software trong AUTOSAR Classic. ICC mô tả mức độ cấu trúc nội bộ của một implementation phải bám theo các module/cluster AUTOSAR.
@@ -7,6 +18,14 @@
 > ICC1/ICC2/ICC3 không phải ba giao thức, không phải ba layer và không phản ánh ASIL hay sức mạnh phần cứng của ECU.
 
 Dù triển khai theo ICC nào, hành vi quan sát từ bên ngoài phải phù hợp với hành vi được quy định ở mức module ICC3 cho các feature/interface được công bố hỗ trợ.
+
+Hãy hình dung ba cách mua một bộ máy:
+
+- ICC1: mua cả máy đã đóng kín, kiểm đầu vào/đầu ra.
+- ICC2: mua vài cụm chức năng lớn, có ranh giới giữa các cụm.
+- ICC3: mua từng module theo interface chuẩn và tự tích hợp chi tiết hơn.
+
+Ẩn dụ chỉ giúp hiểu granularity; tiêu chí chính thức vẫn là interface, behavior, feature được công bố và configuration/conformance statement.
 
 ## 2. ICC1 — black-box BSW cluster
 
@@ -24,6 +43,8 @@ flowchart TB
     ICC1 -->|Network Interface| NET
     ICC1 --> HW
 ```
+
+**Cách đọc sơ đồ:** application nhìn thấy Software Component Interface, network nhìn thấy Network Interface, còn RTE/BSW nội bộ nằm trong black box proprietary. Hai biên quan sát được là nơi integration/conformance được kiểm. Không được suy ra bên trong không có OS, driver hay diagnostics; chỉ là chúng không bắt buộc lộ ra theo module ICC3.
 
 ### Đặc điểm
 
@@ -62,6 +83,8 @@ flowchart TB
     C3 --> MCAL
 ```
 
+**Cách đọc sơ đồ:** RTE làm việc với ba cluster logic. Mỗi cluster có thể chứa nhiều module quen thuộc ở Bài 07 nhưng chỉ lộ subset interface cần thiết. Các cluster cùng dùng MCAL/driver trong hình minh họa. Ranh giới cluster cho phép mix ICC2 và ICC3, nhưng thay một module *bên trong* cluster vẫn có thể không khả thi.
+
 ### Đặc điểm
 
 - Một ICC2 cluster gom **2 đến N module ICC3 có liên quan logic**.
@@ -98,6 +121,8 @@ flowchart TB
     RTE --> NVM[NvM]
     NVM --> MEMIF[MemIf]
 ```
+
+**Cách đọc sơ đồ:** mỗi box BSW là một integration unit theo module interface. Communication, diagnostics và memory không bị che trong cluster lớn. Integrator thấy nhiều interface/configuration point hơn, đổi lại có granularity để cấu hình, test hoặc thay thế ở mức module tốt hơn.
 
 ### Đặc điểm
 
@@ -139,7 +164,9 @@ flowchart LR
     ICC2 -->|tách đến mức module| ICC3[ICC3<br/>individual BSW modules]
 ```
 
-Sơ đồ trên chỉ thể hiện mức độ granularity, không có nghĩa mọi dự án phải “nâng cấp” theo thứ tự ICC1 → ICC2 → ICC3.
+**Cách đọc sơ đồ:** trục từ trái sang phải chỉ là mức granularity/rõ cấu trúc tăng lên. Nó không phải timeline release, maturity ladder hay safety ranking. Dự án có thể bắt đầu và kết thúc ở bất kỳ class nào phù hợp, hoặc kết hợp ICC2 cluster với ICC3 modules.
+
+Sơ đồ trên không có nghĩa mọi dự án phải “nâng cấp” theo thứ tự ICC1 → ICC2 → ICC3.
 
 ## 7. Ví dụ migration
 
@@ -171,3 +198,30 @@ Tách thành Com, PduR, CanIf, CanDrv, Dcm, Dem, NvM, MemIf... theo module inter
 - Chọn **ICC1** khi ưu tiên migration nhanh hoặc stack đóng đã ổn định.
 - Chọn **ICC2** khi muốn cân bằng giữa modularity và tối ưu tích hợp.
 - Chọn **ICC3** khi cần granularity, traceability và khả năng thay thế module cao.
+
+Quyết định không nên dựa trên một dòng kết luận. Hãy ghi trade-off cùng evidence vendor thực sự cung cấp: supported feature/ICS, configuration input/output, test point, generated artifact, debug trace, safety manual, patch unit và trách nhiệm khi lỗi xuyên boundary.
+
+## 10. Ví dụ review vendor boundary
+
+Giả sử dự án muốn thay `CanIf` nhưng giữ phần còn lại:
+
+- Với ICC1, `CanIf` có thể không tồn tại như ranh giới mở; yêu cầu gần như không khả thi nếu vendor không hỗ trợ.
+- Với ICC2 communication cluster, `CanIf` nằm trong cluster nên vẫn thường không thay riêng được.
+- Với ICC3, ranh giới module rõ hơn nhưng **không bảo đảm plug-and-play**: release, configuration, extension, memory mapping, safety evidence và toolchain vẫn phải tương thích.
+
+Đây là khác biệt giữa *khả năng kiến trúc* và *khả năng tích hợp thực tế*.
+
+## 11. Kiểm tra nhanh
+
+1. ICC mô tả runtime layer hay implementation granularity?
+2. ICC1 black box có nghĩa hành vi bên ngoài được phép tùy ý không?
+3. ICC2 khác ICC3 tại biên thay thế/test nào?
+4. Vì sao ICC3 chưa bảo đảm thay module từ vendor khác mà không tốn effort?
+
+## 12. Tóm tắt và nối sang bài sau
+
+- ICC trả lời BSW được conformance/đóng gói ở biên black box, cluster hay module.
+- Granularity mở hơn thường tăng integration point và flexibility nhưng cũng tăng configuration/tool effort.
+- Chọn class bằng ownership, replaceability, test/debug, evidence và lifecycle patching; không dùng class như thang chất lượng.
+
+Bài 09 quay lại platform/runtime và mở rộng từ MCU Classic sang HPC Adaptive: [AUTOSAR Adaptive và kiến trúc hỗn hợp](09-autosar-adaptive-mixed.md).

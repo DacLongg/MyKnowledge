@@ -1,5 +1,18 @@
 # 02. Kiến trúc ECU theo domain chức năng
 
+> Bài này “phóng to” bản đồ E/E của Bài 01 thành sáu nhóm chức năng. Mục tiêu là hiểu trách nhiệm và tương tác, không phải học thuộc danh sách ECU.
+
+[← Bài 01](01-vehicle-ee-architecture.md) · [Tổng quan Phần 1](README.md) · [Bài 03 →](03-domain-zonal-centralized.md)
+
+## Bạn sẽ hiểu gì?
+
+- Domain là cách nhóm theo **chuyên môn chức năng**, không nhất thiết là một ECU vật lý.
+- Mỗi domain có workload, timing, I/O, safety và network khác nhau.
+- Một feature như AEB hoặc charging thường đi qua nhiều domain.
+- Domain boundary cần interface contract; không phải bức tường cô lập.
+
+Trong tài liệu này, “domain” đôi khi chỉ nhóm chức năng logic, đôi khi là domain controller vật lý. Khi đọc sơ đồ, hãy kiểm tra tiêu đề và nhãn để biết đang nói về logic hay deployment.
+
 ## 1. Powertrain / Energy Domain
 
 ### ECU điển hình
@@ -27,6 +40,10 @@ flowchart LR
     TMS[Thermal Controller] --> BMS
     TMS --> INV
 ```
+
+**Cách đọc sơ đồ:** pedal, BMS và thermal controller cung cấp input/limit cho VCU. VCU phối hợp torque toàn xe rồi gửi target đến inverter và yêu cầu regenerative braking đến ESC. Inverter điều khiển motor; BMS trực tiếp quản lý contactor điện áp cao như một đường bảo vệ năng lượng. Mũi tên `TMS → BMS/INV` biểu diễn yêu cầu/quản lý nhiệt, không có nghĩa TMS sở hữu toàn bộ quyết định safety của hai ECU đó.
+
+**Điểm mấu chốt:** VCU là coordinator, nhưng các ECU chuyên dụng vẫn tự bảo vệ hardware và kiểm tra request nhận được. Không ECU nào nên mù quáng thực thi target vượt limit cục bộ.
 
 ### Đặc trưng kiến trúc
 
@@ -58,6 +75,8 @@ flowchart TB
     ADAS -->|Trajectory / brake request| ESC
 ```
 
+**Cách đọc sơ đồ:** ba sensor động lực học đi vào ESC. ESC tính trạng thái xe và điều khiển actuator phanh. EPS/VCU trao đổi để phối hợp ổn định và torque. ADAS chỉ gửi mục tiêu chuyển động hoặc yêu cầu phanh; ESC vẫn kiểm tra range, rate, freshness và thực hiện control loop cục bộ.
+
 Điều khiển chassis thường giữ vòng kín cục bộ trong ECU chuyên dụng, ngay cả khi mục tiêu chuyển động đến từ ADAS hoặc vehicle computer.
 
 ## 3. Body and Comfort Domain
@@ -79,6 +98,8 @@ flowchart LR
     D1 --> WM[Window Motor]
     S1 --> SM[Seat Motors]
 ```
+
+**Cách đọc sơ đồ:** BCM là node cấp trên trên CAN FD và là LIN master cho các node rẻ hơn. Door/seat node nằm gần tải để giảm dây công suất và dây tín hiệu dài. Mũi tên từ node đến motor là output công suất qua driver, không phải frame LIN đi thẳng vào motor.
 
 Đặc trưng:
 
@@ -108,6 +129,8 @@ flowchart LR
     CTRL --> EPS
     CTRL --> VCU
 ```
+
+**Cách đọc sơ đồ:** luồng ADAS đi từ sensing đến perception/fusion, rồi planning, vehicle motion control và cuối cùng tới ba ECU actuator. Tách các bước giúp xác định data contract: sensor data khác object list, trajectory khác actuator target. ESC/EPS/VCU là biên giữa quyết định cấp xe và điều khiển vật lý cục bộ.
 
 Kiến trúc cần tách rõ perception, localization, planning, motion control và actuator control; đồng thời xác định safety island, health monitoring và degraded behavior.
 
@@ -147,3 +170,32 @@ T-Box không nên có quyền tự do truy cập toàn bộ bus nội bộ; traf
 | BCM | IVI | Door/light/HVAC state | low latency vừa phải |
 | T-Box | Gateway | Remote command/update | authentication, authorization |
 | Gateway | All ECUs | Diagnostics/routing | isolation, rate limiting |
+
+Ma trận này nên đọc theo hàng. Mỗi hàng là một contract liên domain: ai phát, ai nhận, semantic gì và thuộc tính nào quyết định kiến trúc. Trong dự án thật cần bổ sung interface ID, unit/range, cycle, deadline, timeout, safety integrity, security policy và owner.
+
+## 8. Theo một feature qua nhiều domain
+
+Với AEB trên EV:
+
+1. **ADAS** phát hiện vật cản và tính yêu cầu giảm tốc.
+2. **Chassis** chuyển yêu cầu thành lực phanh, kiểm soát wheel slip và stability.
+3. **Powertrain/Energy** giảm torque kéo và có thể phối hợp regenerative braking.
+4. **Cockpit** cảnh báo người lái và hiển thị trạng thái.
+5. **Connectivity** có thể upload event sau đó, nhưng không nằm trong control loop thời gian thực.
+
+Đây là lý do domain architecture cần interaction matrix. Chia domain tốt mà hợp đồng giữa domain mơ hồ vẫn tạo ra hệ thống khó tích hợp.
+
+## 9. Kiểm tra nhanh
+
+1. Domain chức năng có luôn tương ứng một domain controller không?
+2. Tại sao body domain thường dùng nhiều LIN hơn ADAS?
+3. Trong AEB, ADAS và chassis chia trách nhiệm ra sao?
+4. T-Box nên gửi remote command trực tiếp lên control CAN không? Vì sao?
+
+## 10. Tóm tắt và nối sang bài sau
+
+- Domain nhóm theo loại chức năng và constraint tương đồng.
+- Control loop gần actuator vẫn thuộc ECU chuyên dụng dù mục tiêu đến từ domain khác.
+- Interface liên domain là phần cốt lõi: semantic, timing, integrity và fallback phải rõ.
+
+Bài 03 sẽ đổi góc nhìn từ **xe có những domain nào** sang **các ECU vật lý được tổ chức theo domain, vị trí hay compute workload**: [Distributed, domain, zonal và centralized](03-domain-zonal-centralized.md).

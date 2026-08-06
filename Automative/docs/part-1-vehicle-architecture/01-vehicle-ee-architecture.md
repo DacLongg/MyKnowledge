@@ -1,5 +1,20 @@
 # 01. Kiến trúc điện/điện tử toàn xe
 
+> Bài đầu tiên dựng “bản đồ” của toàn bộ khóa học: từ chức năng người dùng nhìn thấy đến ECU, mạng, phần cứng và phần mềm thực thi.
+
+[← Tổng quan Phần 1](README.md) · [Thuật ngữ](../appendices/14-glossary.md) · [Bài 02 →](02-domain-ecu-architecture.md)
+
+## Bạn sẽ hiểu gì?
+
+Sau bài này, bạn có thể:
+
+- phân biệt chức năng xe, kiến trúc logic và kiến trúc triển khai vật lý;
+- nhận diện sensor, actuator, local ECU, controller, HPC và gateway;
+- theo một feature xuyên qua nhiều ECU thay vì mặc định “một feature = một ECU”;
+- liệt kê các câu hỏi kiến trúc còn thiếu trong một block diagram cấp xe.
+
+**Từ khóa cần nhớ:** E/E là Electrical/Electronic. “Kiến trúc E/E” không chỉ là sơ đồ dây điện; nó bao gồm phân bổ chức năng, compute, communication, power và các cơ chế vận hành trong vòng đời.
+
 ## 1. Phạm vi kiến trúc E/E
 
 Kiến trúc E/E mô tả cách các thành phần điện và điện tử trên xe được tổ chức:
@@ -24,6 +39,10 @@ flowchart TB
     SA --> HWA[Hardware Architecture<br/>MCU/SoC, memory, IO, transceiver]
 ```
 
+**Cách đọc sơ đồ:** đọc từ trên xuống. `Vehicle Functions` trả lời *xe phải làm gì*. `Logical Architecture` chia chức năng thành các khối xử lý nhưng chưa chọn ECU. `System Architecture` mới phân bổ các khối đó lên ECU/zone. Từ quyết định phân bổ, bốn nhánh network, power, software và hardware phải được thiết kế đồng thời. Các mũi tên không hàm ý một quy trình chỉ đi một chiều: giới hạn hardware/network có thể buộc ta quay lại đổi cách phân bổ.
+
+**Ví dụ AEB:** “tránh va chạm” là vehicle function; perception/risk assessment/brake control là logical components; HPC và ESC là system allocation; Ethernet/CAN là network; MCU/SoC và software platform là implementation.
+
 ## 3. Các lớp thiết bị trong xe
 
 | Lớp | Vai trò | Ví dụ |
@@ -36,6 +55,8 @@ flowchart TB
 | Central computer | Chạy chức năng hiệu năng cao hoặc đa miền | ADAS computer, vehicle computer |
 | Gateway | Định tuyến, lọc và bảo vệ mạng | central gateway |
 | Connectivity ECU | Kết nối xe với bên ngoài | T-Box, V2X ECU |
+
+Một thiết bị có thể thuộc nhiều mô tả tùy mức abstraction. Camera thông thường có thể chỉ là sensor; camera có SoC xử lý hình ảnh và xuất object list là smart sensor, đồng thời có thể được quản lý như một ECU trên mạng.
 
 ## 4. Kiến trúc tổng thể điển hình
 
@@ -72,6 +93,10 @@ flowchart LR
     HPC <-->|Ethernet| ZR
 ```
 
+**Cách đọc sơ đồ:** sơ đồ có hai biên lớn: `External` ở ngoài xe và `Vehicle` ở trong xe. Bắt đầu từ một nguồn bên ngoài rồi theo từng đường vào trong: cloud chỉ kết nối tới T-Box, tester vào gateway, charger vào powertrain. Gateway là điểm trung chuyển giữa nhiều mạng; HPC xử lý workload lớn; zone controller gom I/O theo vị trí. Nhãn trên đường cho biết công nghệ truyền thông, không phải tên dữ liệu.
+
+**Điều sơ đồ chưa nói:** ECU cụ thể nào sở hữu từng signal, cycle/deadline bao nhiêu, ai được phép route, và khi một đường mất thì feature phản ứng ra sao. Một topology diagram chỉ trả lời “ai nối với ai”, không thay thế interface specification.
+
 ## 5. Phân rã một chức năng xuyên ECU
 
 Ví dụ phanh khẩn cấp tự động AEB:
@@ -96,6 +121,8 @@ sequenceDiagram
     ESC->>Cluster: Warning/status
 ```
 
+**Cách đọc sơ đồ:** thời gian đi từ trên xuống. Camera và radar cung cấp hai quan sát độc lập cho ADAS computer. ADAS hợp nhất dữ liệu và phát *yêu cầu phanh*, không phát trực tiếp tín hiệu điều khiển van. Gateway chuyển yêu cầu sang mạng của ESC. ESC giữ vòng điều khiển bánh xe, đồng thời yêu cầu VCU giảm torque và báo trạng thái cho cluster. Mũi tên chỉ luồng chính; phản hồi tốc độ bánh xe và acknowledge có thể được lược bỏ để sơ đồ dễ đọc.
+
 Kiến trúc phải xác định rõ:
 
 - ECU nào sở hữu quyết định chức năng.
@@ -103,6 +130,8 @@ Kiến trúc phải xác định rõ:
 - Dữ liệu nào là safety-critical.
 - Timeout, alive counter, sequence counter và degraded mode.
 - Hành vi khi mất mạng hoặc một ECU reset.
+
+Một interface AEB vì thế không thể chỉ ghi “brake request”. Tối thiểu cần semantic (giảm tốc hay torque), đơn vị/range, source/receiver, cycle hoặc event, deadline, freshness, giá trị invalid, E2E protection và hành vi timeout.
 
 ## 6. Các nguyên tắc thiết kế cấp xe
 
@@ -124,3 +153,18 @@ Kiến trúc phải xác định rõ:
 - Diagnostic concept và update concept.
 - Hardware/software interface specification.
 - Variant và configuration strategy.
+
+## 8. Kiểm tra nhanh
+
+1. “AEB” nằm ở lớp function, logical component hay ECU?
+2. Gateway khác HPC ở trách nhiệm chính nào?
+3. Vì sao topology diagram chưa đủ để triển khai một interface?
+4. Trong luồng AEB, ECU nào ra quyết định chiến lược và ECU nào giữ vòng kín?
+
+## 9. Tóm tắt và nối sang bài sau
+
+- Kiến trúc E/E nối yêu cầu cấp xe với logical components, ECU, network, power, hardware và software.
+- Một feature thường xuyên nhiều ECU; vì vậy ownership, timing, interface và fallback phải rõ.
+- Mỗi loại sơ đồ chỉ trả lời một nhóm câu hỏi. Không trộn topology, data flow và deployment nếu không chú thích.
+
+Bài tiếp theo nhóm các ECU/function theo **domain** để bạn nhận diện những khu vực chính trên một chiếc xe: [02. Kiến trúc ECU theo domain](02-domain-ecu-architecture.md).
